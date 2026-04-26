@@ -3,7 +3,7 @@ architectury {
 }
 
 loom {
-    accessWidenerPath = file("src/main/resources/vs_template.accesswidener")
+    accessWidenerPath = file("src/main/resources/vs_techreborn_compat.accesswidener")
 }
 
 test {
@@ -52,4 +52,5 @@ dependencies {
     testImplementation("io.kotest:kotest-property:$kotestVersion")
     testImplementation("io.kotest:kotest-assertions-core:$kotestVersion")
     testImplementation("io.mockk:mockk:1.12.5")
+    modCompileOnly "maven.modrinth:reborncore:5.8.15"
 }

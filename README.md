@@ -1,62 +1,93 @@
-<p align="center">
-<img src="icon_big.png" width="512" height="512">
-</p>
-<h1 align="center">
-Valkyrien Skies : Addon Template
-</h1>
-<p align="center">
-The official VS Addon template, for VS <b>2.4.0</b> and onward!
-</p>
+# VS x TechReborn Compat
 
-## Getting Started
-### Namespace / Mod ID
-This template's default namespace/mod ID is "vs_template"- you'll likely want to change this!
+A small compatibility mod that fixes [TechReborn issue #3293](https://github.com/TechReborn/TechReborn/issues/3293):
 
-You can do so by altering the following files:
-- Change the base package name in `settings.gradle.kts`
-- Change the name and id variables in `gradle.properties`
-- Change the MOD_ID in `VSTemplateMod.kt` in the `common` module
-- Edit the `mods.toml` file in `src/main/resources/META-INF/` in the `forge` module
-- Edit the `fabric.mod.json` file in `src/main/resources/` in the `fabric` module
+> RebornCore (TechReborn) machine GUIs cannot be opened — or close immediately —
+> when placed on a Valkyrien Skies / Eureka! ship.
 
-You should also rename anything prefixed with "VSTemplate" to your mod's name!
+- **Minecraft:** 1.20.1
+- **Loader:** Fabric (Quilt compatible)
+- **Hard deps:** Valkyrien Skies 2 (>= 2.3.0-beta.10), RebornCore
 
-If you are using IntelliJ, it is reccomended to refactor in your IDE rather than 
-changing the file name in file explorer, as it will automatically edit 
-the references to the old name to match your new one.
+## What was broken
 
-### Understanding Dependencies
-In this mod's `gradle.properties` file, you will find a few properties that define the versions of 
-each dependency this project has, including VS2 and its core. You  can change these properties to update
-dependency versions easily across the entire project, without having to edit buildscripts!
+`reborncore.common.screen.builder.ScreenHandlerBuilder#isUsable` builds the
+`canUse(Player)` predicate that vanilla calls every tick on an open container.
+The original implementation is:
 
-Most dependencies have some easy way to discover the latest/reccomended version to depend on.
-Valkyrien Skies itself is similar! The `vs_core_version` property should be equal to the identically named property in the [Valkyrien Skies Github Repo](https://github.com/ValkyrienSkies/Valkyrien-Skies-2),
-and the `vs2_version` is the mod version, followed by the <b>first 10 characters</b> of the latest commit hash. 
+```java
+private Predicate<PlayerEntity> isUsable(MachineBaseBlockEntity blockEntity) {
+    return playerEntity ->
+        blockEntity.getWorld().getBlockEntity(blockEntity.getPos()) == blockEntity
+        && playerEntity.getPos().distanceTo(Vec3d.of(blockEntity.getPos())) < 16;
+}
+```
 
-You can find the most recent
-retrievable version of VS easily  by going to the Packages tab for [Fabric](https://github.com/ValkyrienSkies/Valkyrien-Skies-2/packages/2020982) or [Forge](https://github.com/ValkyrienSkies/Valkyrien-Skies-2/packages/2020984)!
+The distance is computed with `Vec3d#distanceTo(Vec3d)`. That bypasses the
+ship-aware path Valkyrien Skies installs via its mixin into
+`Player#distanceToSqr`. When the block entity sits inside a ship's shipyard
+(several million blocks from the player on the world grid), the raw Vec3d
+distance is huge, `canUse` returns false on the very first server tick,
+and the GUI is force-closed before the player can interact with it.
 
-### Building and Running
-Before running the mod after each change made, it is recommended to run the `./gradlew clean` task in your command line, followed by clicking the sync button in the top right.
-This ensures the files built are up to date with your code changes.
+Other mods on the same ship work because their containers either:
+- use vanilla `ContainerLevelAccess.create(level, pos)` (which goes through
+  `Player#distanceToSqr` and is correctly intercepted by VS), or
+- compute the distance in a way that already uses `squaredDistanceTo` /
+  `distanceToSqr`.
 
-Alternatively to gradle clean, you can also manually delete your build folders. This is helpful if that task fails, for whatever reason.
+RebornCore's hand-rolled `Vec3d.distanceTo` slips through every interception
+point VS provides.
 
-### Mod Structure
-This mod template uses a multiloader structure, with 3 modules:
-- `common` : This module contains code shared between both Fabric and Forge. This is where the majority of your mod's code should go!
-- `fabric` : This module contains code specific to the Fabric loader. This includes the Fabric mod initializer, and any Fabric-specific implementations of common code.
-- `forge` : This module contains code specific to the Forge loader. This includes the Forge mod class, and any Forge-specific implementations of common code.
+## The fix
 
-Within each module, you will find 3 primary submodules:
-- `src/main/java` : This is where Java code goes. This is primarily used for Mixins, as Mixins cannot be written in Kotlin. You may also choose to relocate your primary mod files here, and not use Kotlin at all if you wish.
-- `src/main/kotlin` : This is where Kotlin code goes. VS is primarily written in Kotlin, so it tends to be easier to work with VS when also writing in Kotlin.
-- `src/main/resources` : This is where resources go, such as Forge's `mods.toml`, Fabric's `fabric.mod.json`, mod assets, and data files.
+A single Mixin overwrites `ScreenHandlerBuilder#isUsable` with a VS-aware
+implementation that calls `VSGameUtilsKt.squaredDistanceToInclShips`:
 
-### Using the VS Api
-You can access the VS Core Api statically through `ValkyrienSkies.api` (with parenthesis for a method call in Java). The API's javadocs contain tons of extra information on how to use each part of it, so give them a read!
+```java
+return player -> {
+    BlockPos pos = blockEntity.getBlockPos();
+    if (blockEntity.getLevel().getBlockEntity(pos) != blockEntity) return false;
+    double distSq = VSGameUtilsKt.squaredDistanceToInclShips(
+        player, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
+    return distSq < 16.0 * 16.0;
+};
+```
 
-Additionally, there are a few features in VS2 itself- such as `BlockEntityPhysicsListener`- that you may want to use.
+`squaredDistanceToInclShips` is the official VS2 helper for exactly this
+case: when the player is mounted to a ship, the player's position is
+re-mapped into ship-local space before the distance is computed, so the
+result reflects what the player actually sees on screen.
 
-<i>This template was built for Valkyrien Skies 2.4.0+. Changes in API from 2.3 will make it almost certainly not function with releases of the mod prior to 2.4, so make sure you intend to develop for that version!</i>
+Behavior off-ship is unchanged: when no ship is involved, the helper falls
+through to the same coordinates the original code used (block-corner +
+0.5 = block center).
+
+See `common/src/main/java/org/valkyrienskies/vs_template/mixin/MixinRebornScreenHandlerBuilder.java`.
+
+## Building
+
+```bash
+./gradlew build
+```
+
+Output: `fabric/build/libs/vs-techreborn-compat-<version>.jar` (~700 KB,
+includes the `architectury-fabric` and `mixinextras-fabric` jars in
+`META-INF/jars/`).
+
+Drop the jar into `mods/`. No config, no commands.
+
+> **Note on Gradle:** the wrapper is pinned to Gradle 8.5. Loom 1.3.355
+> silently emits an empty (~261-byte) jar on Gradle 8.6+; if you bump
+> Gradle, also bump `dev.architectury.loom` to a newer release.
+
+## Notes
+
+- The internal package is still `org.valkyrienskies.vs_template.*` because the
+  project was forked from the official VS Addon template; renaming the
+  package would require moving every source file but has no effect on
+  loading. The mod id (`vs_techreborn_compat`) and all resource paths have
+  been corrected.
+- This is a one-mixin overwrite — if RebornCore upstream rewrites
+  `isUsable` to use a ship-aware distance call, this mod becomes redundant
+  and should be removed.

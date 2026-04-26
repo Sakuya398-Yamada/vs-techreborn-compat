@@ -20,7 +20,7 @@ configurations {
 dependencies {
     modImplementation("net.fabricmc:fabric-loader:${fabric_loader_version}")
     common(project(path: ":common", configuration: "namedElements")) { transitive = false }
-    shadowCommon(project(path: ":common", configuration: "transformProductionFabric")) { transitive = false }
+    shadowCommon(project(path: ":common", configuration: "namedElements")) { transitive = false }
 
     // dependencies
     modImplementation("net.fabricmc.fabric-api:fabric-api:${fabric_api_version}")
@@ -56,6 +56,12 @@ dependencies {
 
     implementation("org.joml:joml-primitives:1.10.0")
     implementation("org.joml:joml:1.10.4")
+
+    // Needed at remap time so tiny-remapper can walk MachineBaseBlockEntity's
+    // hierarchy and rewrite getBlockPos() -> method_11016() etc. Without this,
+    // class refs get remapped but inherited Minecraft method names do not,
+    // producing NoSuchMethodError at runtime.
+    modCompileOnly "maven.modrinth:reborncore:5.8.15"
 }
 
 

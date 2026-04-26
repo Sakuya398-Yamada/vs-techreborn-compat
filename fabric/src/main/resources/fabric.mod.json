@@ -1,19 +1,17 @@
 {
   "schemaVersion": 1,
-  "id": "vs_template",
+  "id": "vs_techreborn_compat",
   "version": "${version}",
-  "name": "Valkyrien Skies Addon Template",
-  "description": "This is an example description! Tell everyone what your mod is about!",
+  "name": "VS x TechReborn Compat",
+  "description": "Fixes RebornCore machine GUIs closing immediately when placed on a Valkyrien Skies / Eureka! ship. See TechReborn issue #3293.",
   "authors": [
-    "Me!"
+    "Sakuya"
   ],
   "contact": {
-    "homepage": "https://fabricmc.net/",
-    "sources": "https://github.com/FabricMC/fabric-example-mod",
-    "issues": "https://github.com/FabricMC/fabric-example-mod/issues"
+    "issues": "https://github.com/TechReborn/TechReborn/issues/3293"
   },
-  "license": "CC0-1.0",
-  "icon": "assets/vs_template/icon.png",
+  "license": "MIT",
+  "icon": "assets/vs_techreborn_compat/icon.png",
   "environment": "*",
   "entrypoints": {
     "main": [
@@ -24,18 +22,14 @@
     ]
   },
   "mixins": [
-    "vs_template-common.mixins.json",
-    "vs_template.mixins.json"
+    "vs_techreborn_compat-common.mixins.json",
+    "vs_techreborn_compat.mixins.json"
   ],
   "depends": {
     "fabricloader": ">=0.14.24",
     "minecraft": "~1.20.1",
     "java": ">=17",
-    "architectury": ">=9.1.12",
-    "fabric-api": "*",
-    "valkyrienskies": ">=2.4.0"
-  },
-  "suggests": {
-    "another-mod": "*"
+    "valkyrienskies": ">=2.3.0-beta.10",
+    "reborncore": "*"
   }
 }

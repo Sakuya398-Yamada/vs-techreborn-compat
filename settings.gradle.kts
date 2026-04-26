@@ -26,7 +26,7 @@ pluginManagement {
     }
 }
 include("common")
-include("forge")
+//include("forge")
 include("fabric")
 
-rootProject.name = "vs-template-mod"
+rootProject.name = "vs-techreborn-compat"
